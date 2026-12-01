@@ -830,12 +830,9 @@ body{font-family:'Nunito',sans-serif;background:#0e2918;min-height:100vh;color:v
     <option style="color:#e91e63;font-weight:700">🍭 Sweety</option>
     <option style="color:#1565c0;font-weight:700">🏫 Ecole</option>
     <option style="color:#424242;font-weight:700">Vacances / CP</option>
-    <option style="color:#e53935;font-weight:700">🤒 Absent - Maladie</option>
-    <option>Absent - Maladie en attente</option>
-    <option>Absent - Maladie injustifiee</option>
-    <option>Absent - Maladie carence</option>
-    <option>Absent - Maladie hors carence</option>
-    <option style="color:#ff6f00;font-weight:700">Absent - Injustifie</option>
+    <option value="Absent - Maladie injustifiee" style="color:#e53935">Maladie injustifiée</option>
+    <option value="Absent - Maladie carence" style="color:#ef6c00">Maladie avec carence</option>
+    <option value="Absent - Maladie hors carence" style="color:#1565c0">Maladie hors carence</option>
   </select></div>
   <button class="vbtn" onclick="saveShift()">Enregistrer</button>
   <button class="cnclbtn" id="shiftDuplicateBtn" style="display:none;color:var(--blue);border-color:#90caf9" onclick="duplicateCurrentShift()">&#x1F4CB; Dupliquer ce cr&eacute;neau</button>
@@ -2612,7 +2609,7 @@ function oES(idx,dayIdx){
   (function(){var _e=document.getElementById("shiftMTitle");if(_e)_e.textContent="Modifier le creneau";})();
   var date=getWeekDayDate(CDI);
   document.getElementById("shiftDate").value=date;
-  buildSS(s.name,date);document.getElementById("shiftStart").value=s.start;document.getElementById("shiftEnd").value=s.end;document.getElementById("shiftPoste").value=s.poste;
+  buildSS(s.name,date);document.getElementById("shiftStart").value=s.start;document.getElementById("shiftEnd").value=s.end;var ps=document.getElementById("shiftPoste");ps.value=s.poste;if(!ps.value&&/absent|maladie/i.test(s.poste||"")){ps.selectedIndex=-1;}
   document.getElementById("shiftDuplicateBtn").style.display="block";
   document.getElementById("shiftDeleteBtn").style.display="block";
   openModal("mShift");
@@ -2634,7 +2631,7 @@ async function deleteCurrentShift(){
 }
 async function saveShift(){
   var name=document.getElementById("shiftEmp").value,start=document.getElementById("shiftStart").value,end=document.getElementById("shiftEnd").value,poste=document.getElementById("shiftPoste").value,date=document.getElementById("shiftDate").value||getWeekDayDate(CDI);
-  if(poste==="🤒 Absent - Maladie"){showToast("Choisissez le statut maladie : en attente, injustifiée, carence ou hors carence");return;}
+  if(!poste){showToast("Choisissez un poste ou un statut maladie");return;}
   if(!start||!end||rhMinutes(start,end)<=0){showToast("Horaires invalides : la fin doit suivre le début");return;}
   var eid=Object.keys(EMP).find(function(k){return EMP[k].name===name;});
   if(eid&&(!isEmpActiveOnDate(EMP[eid],date)||RH.archived.indexOf(eid)>=0)){showToast("Personne indisponible ou hors contrat");return;}
@@ -7845,11 +7842,11 @@ function planningStyleFor(poste){
   return{bg:"#eef4ee",fg:"#1a4a2e",border:"#7cb987",label:"Autre"};
 }
 function planningLegend(){
-  var items=["Vacances / CP","🍭 Sweety","🏫 Ecole","Accueil / Caisse","Snack / Cuisine","Anniversaires","Soiree Boom","Absent - Maladie"];
+  var items=["Vacances / CP","🍭 Sweety","🏫 Ecole","Accueil / Caisse","Snack / Cuisine","Anniversaires","Soiree Boom","Absent - Maladie injustifiee","Absent - Maladie carence","Absent - Maladie hors carence"];
   return "<div class='planning-legend'>"+items.map(function(p){var s=planningStyleFor(p);return "<span style='background:"+s.bg+";color:"+s.fg+"'>"+s.label+"</span>";}).join("")+"</div>";
 }
 function ymdLocal(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
-function rhAbsenceHours(r){var p=(r.poste||"").trim().toLowerCase();return p!=="absent - maladie carence"&&/absent|maladie/i.test(p)?0:calcH(r.heure_debut||r.start,r.heure_fin||r.end);}
+function rhAbsenceHours(r){var p=(r.poste||"").trim().toLowerCase();return p!=="absent - maladie hors carence"&&/absent|maladie/i.test(p)?0:calcH(r.heure_debut||r.start,r.heure_fin||r.end);}
 function hoursFromShifts(rows,name){
   var total=0;
   (rows||[]).forEach(function(r){
