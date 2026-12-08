@@ -16,4 +16,103 @@ await assert.rejects(()=>api('save',{...payload,id:null},token));console.log('Ov
 const past=detail.shifts.find(p=>p.date<'2026-11-01');await api('validate',{shift_id:past.id,minutes:300,note:'Rehearsal'},token);const validated=await api('detail',{id:c.id},token);assert.equal(validated.shifts.find(p=>p.id===past.id).actual.minutes,300);
 await assert.rejects(()=>db.query('update planning set heure_fin=$1 where id=$2',['23:00',past.id]));await assert.rejects(()=>db.query('delete from planning where id=$1',[past.id]));console.log('Actual validation and protection: OK');
 await api('archive',{emp_id:c.emp_id,archived:true},token);await assert.rejects(()=>api('login',{emp_id:c.emp_id,pin:'1234'}));await api('detail',{id:c.id},token);console.log('Archive blocks login and retains manager history: OK');
+await db.exec(fs.readFileSync(require('path').join(__dirname,'../sql/rh_month_closure.sql'),'utf8'));
+const close=async(actor,request,snapshot={employees:[]})=>(await db.query(
+  "select rh_private.close_month('2026-10-01',$1,$2,$3) as revision",[actor,request,snapshot]
+)).rows[0].revision;
+const request='00000000-0000-0000-0000-000000000001';
+await assert.rejects(()=>close('season',request),/réservé au gérant/);
+assert.equal(await close('herve',request),1);
+assert.equal(await close('herve',request),1);
+await assert.rejects(()=>db.query("update planning set poste='Snack' where id='oct'"),/Mois clôturé/);
+await assert.rejects(()=>db.query("update rh_private.actuals set minutes=360 where shift_id='oct'"),/Mois clôturé/);
+await assert.rejects(()=>db.query("select rh_private.reopen_month('2026-10-01','herve','')"),/Motif/);
+await db.query("select rh_private.reopen_month('2026-10-01','herve','Correction du récapitulatif')");
+await db.query("update rh_private.actuals set minutes=360 where shift_id='oct'");
+assert.equal(await close('herve','00000000-0000-0000-0000-000000000002'),2);
+assert.equal((await db.query("select count(*)::int as n from rh_private.month_closures")).rows[0].n,2);
+console.log('Month closure: idempotence, period protection, reopening and versions OK');
+await db.exec(fs.readFileSync(require('path').join(__dirname,'../sql/rh_pointage.sql'),'utf8'));
+const record=async(action,request)=>(await db.query(
+  "select to_jsonb(rh_private.record_attendance('herve',$1,$2)) as result",[action,request]
+)).rows[0].result;
+const arrivalRequest='00000000-0000-0000-0000-000000000003';
+const departureRequest='00000000-0000-0000-0000-000000000004';
+const arrival=await record('arrival',arrivalRequest);
+assert.equal((await record('arrival',arrivalRequest)).id,arrival.id);
+await assert.rejects(()=>record('arrival',departureRequest),/déjà ouverte/);
+const departure=await record('departure',departureRequest);
+assert.equal((await record('departure',departureRequest)).original_departure,departure.original_departure);
+await assert.rejects(()=>db.query(
+  "select rh_private.correct_attendance($1,'herve',$2,$3,'')",
+  [arrival.id,arrival.arrival,departure.departure]
+),/Motif/);
+await db.query(
+  "select rh_private.correct_attendance($1,'herve',$2,$3,'Correction test')",
+  [arrival.id,arrival.arrival,departure.departure]
+);
+assert.equal((await db.query('select count(*)::int as n from rh_private.attendance_changes')).rows[0].n,1);
+await db.exec('set role anon');
+await assert.rejects(()=>db.query('select * from rh_private.attendance'),/permission denied/);
+await db.exec('reset role');
+console.log('Attendance: duplicate requests, correction history and private access OK');
+const absenceCreditSql=fs.readFileSync(require('path').join(__dirname,'../sql/rh_absence_credit.sql'),'utf8');
+await db.exec(absenceCreditSql);
+await db.exec(absenceCreditSql);
+await db.exec(`
+  insert into planning(id,date,emp_nom,heure_debut,heure_fin,poste) values
+    ('absence-work','2026-11-18','Salarié test','10:00','17:00','Accueil'),
+    ('absence-rest','2026-11-19','Salarié test','09:00','18:00','Absent - Maladie hors carence');
+  update planning set poste='Absent - Maladie hors carence',heure_fin='18:00' where id='absence-work';
+  update planning set heure_fin='19:00' where id='absence-work';
+  update planning set rh_scheduled_absence_minutes=420 where id='absence-rest';
+`);
+assert.deepEqual((await db.query(
+  "select rh_scheduled_absence_minutes as minutes from planning where id in ('absence-work','absence-rest') order by id"
+)).rows,[{minutes:0},{minutes:420}]);
+await db.exec(fs.readFileSync(require('path').join(__dirname,'../sql/rh_month_api.sql'),'utf8'));
+const monthApi=async(action,payload={},session=token)=>(await db.query(
+  'select public.rh_month_api($1,$2,$3) as result',[action,payload,session]
+)).rows[0].result;
+const month='2026-11-01';
+const review=await monthApi('month_review',{month});
+assert.equal(review.people.length,1);
+assert.equal(review.people[0].shifts[0].work_minutes,480);
+assert.equal(review.people[0].shifts.find(row=>row.id==='absence-work').credit_minutes,420);
+assert.equal(review.people[0].shifts.find(row=>row.id==='absence-rest').credit_minutes,0);
+const closePayload={month,revision:review.revision,request_id:'00000000-0000-0000-0000-000000000005'};
+await assert.rejects(()=>monthApi('close_month',{...closePayload,retained:[]}),/incomplètes/);
+assert.equal((await monthApi('month_status',{month})).closed,false);
+assert.equal((await monthApi('close_month',{...closePayload,retained:[{shift_id:'nov',minutes:420}]})).closed,true);
+const closedReview=await monthApi('month_review',{month});
+assert.equal(closedReview.people[0].work_minutes,420);
+assert.equal(closedReview.people[0].shifts[0].work_minutes,420);
+assert.equal(closedReview.people[0].shifts.find(row=>row.id==='absence-work').credit_minutes,420);
+assert.equal(closedReview.people[0].shifts.find(row=>row.id==='absence-rest').credit_minutes,0);
+const contractMonths=await monthApi('contract_months',{
+  emp_id:'season',contract_id:c.id,from:'2026-11-01',to:'2027-04-30'
+});
+assert.equal(contractMonths.length,1);
+assert.equal(contractMonths[0].shifts[0].work_minutes,420);
+const withoutShifts=await monthApi('contract_months',{
+  emp_id:'herve',from:'2026-11-01',to:'2026-11-30'
+});
+assert.deepEqual(withoutShifts,[{month:'2026-11-01',shifts:[]}]);
+assert.equal((await monthApi('close_month',closePayload)).revision,1);
+await db.exec("alter table public.planning enable row level security");
+await db.exec(fs.readFileSync(require('path').join(__dirname,'../sql/rh_disable_app_rls.sql'),'utf8'));
+await db.exec(fs.readFileSync(require('path').join(__dirname,'../sql/rh_disable_app_rls.sql'),'utf8'));
+assert.equal((await db.query(
+  "select count(*)::int as n from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','rh_private') and c.relrowsecurity"
+)).rows[0].n,0);
+await db.exec("insert into public.employes(id,nom,pin,is_manager) values('staff','Salarié actif','2345',false)");
+const staffToken=(await api('login',{emp_id:'staff',pin:'2345'})).token;
+await db.exec('set role anon');
+await assert.rejects(()=>monthApi('month_review',{month},null),/Session expirée/);
+await assert.rejects(()=>monthApi('month_review',{month},staffToken),/réservé au gérant/);
+assert.deepEqual(await monthApi('my_attendance',{},staffToken),[]);
+assert.equal((await monthApi('month_review',{month})).people[0].work_minutes,420);
+await assert.rejects(()=>db.query('select * from rh_private.attendance'),/permission denied/);
+await db.exec('reset role');
+console.log('RH sans RLS : session requise, séparation gérant/salarié et tables RH privées vérifiées');
 await db.close();})().catch(e=>{console.error(e);process.exit(1)});

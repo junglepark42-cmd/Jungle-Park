@@ -25,13 +25,13 @@ create table if not exists rh_private.sessions(token uuid primary key default ge
 create table if not exists rh_private.actuals(shift_id text primary key references public.planning(id) on delete restrict, minutes integer not null check(minutes>=0 and minutes<=1440), actor text not null, validated_at timestamptz not null default now(),note text not null default '');
 create table if not exists rh_private.coverage(contract_id uuid not null references rh_private.contracts(id), week date not null, primary key(contract_id,week));
 create table if not exists rh_private.audit(id bigint generated always as identity primary key, actor text not null, action text not null, payload jsonb not null, created_at timestamptz not null default now());
-alter table rh_private.backup_20261102 enable row level security;
-alter table rh_private.contracts enable row level security;
-alter table rh_private.archive enable row level security;
-alter table rh_private.sessions enable row level security;
-alter table rh_private.actuals enable row level security;
-alter table rh_private.coverage enable row level security;
-alter table rh_private.audit enable row level security;
+alter table rh_private.backup_20261102 disable row level security;
+alter table rh_private.contracts disable row level security;
+alter table rh_private.archive disable row level security;
+alter table rh_private.sessions disable row level security;
+alter table rh_private.actuals disable row level security;
+alter table rh_private.coverage disable row level security;
+alter table rh_private.audit disable row level security;
 revoke all on all tables in schema rh_private from public,anon,authenticated;
 insert into rh_private.contracts(emp_id,label,kind,mode,start_date,end_date,monthly_hours,weekly_hours,yearly_hours,monthly_targets,source,legacy_snapshot)
 select id,'Contrat existant — à vérifier',coalesce(contract,'CDD'),case when ct='CDI annualise' and contract in ('CDI','SASU') then 'cdi' else 'legacy' end,since,contract_end,h_month,h_week,h_year,coalesce(h_mensuel,'{}'), 'legacy_import',to_jsonb(e)-'pin'-'nss'-'phone'-'formations'-'skills'-'tplanning'-'note' from public.employes e

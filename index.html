@@ -248,6 +248,14 @@ body{font-family:'Nunito',sans-serif;background:#0e2918;min-height:100vh;color:v
 .pin-btn{padding:16px;font-size:22px;font-weight:900;border:none;border-radius:12px;background:#f5f5f5;cursor:pointer;font-family:Nunito,sans-serif;color:var(--g1);transition:background .1s;-webkit-tap-highlight-color:transparent}
 .pin-btn:active{background:#e0e0e0}
 </style>
+<style>
+#rh-pointage { left: 16px; right: auto; min-width: 46px; }
+.rh-dialog { width: min(94vw, 680px); max-height: 84dvh; overflow: auto; border: 0; border-radius: 16px; padding: 18px; color: var(--g1); }
+.rh-dialog::backdrop { background: #101d17a6; }
+.rh-dialog details, .rh-review-line { border-bottom: 1px solid #dfe9e1; padding: 10px 0; }
+.rh-review-line input { width: 7em; max-width: 100%; }
+#rh-pointage[hidden], .rh-dialog [hidden], #htab-contrats[hidden] { display: none !important; }
+</style>
 </head>
 <body>
 <div id="loginScreen">
@@ -431,12 +439,13 @@ body{font-family:'Nunito',sans-serif;background:#0e2918;min-height:100vh;color:v
         <button class="ctab" onclick="switchHTab('mois',this)">Mois</button>
          <button class="ctab" onclick="switchHTab('conges',this)">Cong&eacute;s CP</button>
          <button class="ctab" onclick="switchHTab('indispo',this)">Indispo</button>
-        <button class="ctab" onclick="switchHTab('annee',this)">&#x1F4C5; Ann&eacute;e</button>
+        <button class="ctab" id="htab-contrats" onclick="switchHTab('contrats',this)">Contrats en cours</button>
         </div>
       <div id="hview-semaine"></div>
       <div id="hview-mois" class="hidden"></div>
       <div id="hview-conges" class="hidden"></div>
       <div id="hview-indispo" class="hidden"></div>
+      <div id="hview-contrats" class="hidden"></div>
       <div id="hview-annee" class="hidden"></div>
     </div>
     <div class="screen" id="screen-rh">
@@ -459,13 +468,11 @@ body{font-family:'Nunito',sans-serif;background:#0e2918;min-height:100vh;color:v
         <div id="empDHdr"></div>
         <div class="ctabs">
           <button class="ctab active" id="etab-infos" onclick="empTab('infos',this)">Infos</button>
-          <button class="ctab" id="etab-heures" onclick="empTab('heures',this)">Heures</button>
           <button class="ctab" id="etab-formation" onclick="empTab('formation',this)">&#x1F393; Formation</button>
           <button class="ctab" id="etab-comp" onclick="empTab('comp',this)">Competences</button>
           <button class="ctab" id="etab-edit" onclick="empTab('edit',this)">Modifier</button>
         </div>
         <div id="epContracts"></div><div id="epInfos"></div>
-        <div id="epHeures" class="hidden"></div>
         <div id="epEcole" class="hidden"></div>
         <div id="epFormation" class="hidden"></div>
         <div id="epComp" class="hidden"></div>
@@ -483,6 +490,7 @@ body{font-family:'Nunito',sans-serif;background:#0e2918;min-height:100vh;color:v
   </div>
 </div>
 <button class="fab" id="fab" onclick="openUrgence()">&#x1F6A8;</button>
+<button type="button" class="fab" id="rh-pointage" aria-label="Pointage" title="Pointage" onclick="rhOpenAttendance()" hidden>🕒</button>
 <div class="mo" id="mAddTacheSpeciale" onclick="if(event.target===this)closeModal('mAddTacheSpeciale')"><div class="ms" style="max-height:94vh">
   <div class="mh"></div>
   <div class="mtitle">&#x2B50; Tache speciale</div>
@@ -1736,7 +1744,7 @@ async function loadAllData() {
           if(!PD[dayIdx]) PD[dayIdx]=[];
           // Avoid duplicates
           if(!PD[dayIdx].find(function(s){return s.id===row.id;}))
-            PD[dayIdx].push({id:row.id,name:row.emp_nom,start:row.heure_debut,end:row.heure_fin,poste:row.poste||""});
+            PD[dayIdx].push({id:row.id,name:row.emp_nom,start:row.heure_debut,end:row.heure_fin,poste:row.poste||"",rh_scheduled_absence_minutes:row.rh_scheduled_absence_minutes});
         }
       });
       // Always replace PD with Supabase data (even if empty week)
@@ -2174,10 +2182,13 @@ async function doLogin(){
   jpEnterApp();
 }
 function jpEnterApp(){
+  document.getElementById("htab-contrats").hidden=CU.role!=="gerant";
   document.getElementById("nav-rh").style.display=CU.role==="gerant"?"":"none";
   document.getElementById("loginScreen").style.display="none";
   document.getElementById("app").style.display="flex";
   document.getElementById("fab").style.display="flex";
+  document.getElementById("rh-pointage").hidden=false;
+  document.getElementById("rh-pointage").style.display="flex";
   if(SR!=="gerant"){
     document.getElementById("nav-rh").style.display="none";
     // Hide planning action buttons for employees
@@ -2211,6 +2222,7 @@ function doLogout(){
   document.getElementById("loginScreen").style.display="flex";
   document.getElementById("app").style.display="none";
   document.getElementById("fab").style.display="none";
+  document.getElementById("rh-pointage").hidden=true;
 }
 function initApp(){
   var now=new Date(),dow=(now.getDay()+6)%7;
@@ -2543,7 +2555,7 @@ async function changeWeek(d){
   if(rows && rows.length){
     rows.forEach(function(row){
       var di=wDates.indexOf(row.date);
-      if(di>=0) PD[di].push({id:row.id,name:row.emp_nom,start:row.heure_debut,end:row.heure_fin,poste:row.poste||""});
+      if(di>=0) PD[di].push({id:row.id,name:row.emp_nom,start:row.heure_debut,end:row.heure_fin,poste:row.poste||"",rh_scheduled_absence_minutes:row.rh_scheduled_absence_minutes});
     });
   }
   initDayTabs();
@@ -2644,7 +2656,7 @@ async function saveShift(){
   var result=old&&old.id?await supaPatch("planning",row,"id=eq."+old.id):await supaPost("planning",row);
   if(result===null||Array.isArray(result)&&!result.length){showToast("Créneau non enregistré");return;}
   if(editing)PD[source].splice(ESIDX,1);
-  var target=getDisplayedWeekDayIndex(date);if(target>=0)PD[target].push({id:row.id,name:name,start:start,end:end,poste:poste});
+  var target=getDisplayedWeekDayIndex(date);if(target>=0)PD[target].push({id:row.id,name:name,start:start,end:end,poste:poste,rh_scheduled_absence_minutes:result[0]?.rh_scheduled_absence_minutes});
   invalidatePlanningCache();closeModal("mShift");renderCurrentPlanningView();renderDash();ESIDX=null;ESHIFT_ORIG_DAY=null;showToast(editing?"Créneau modifié":"Créneau ajouté");
 }
 async function dS(idx,dayIdx){
@@ -2779,12 +2791,13 @@ function switchHTab(tab,btn){
   CHT=tab;document.querySelectorAll("#screen-heures .ctab").forEach(function(t){t.classList.remove("active");});btn.classList.add("active");renderHTab(tab);
 }
 function renderHTab(tab){
-  ["semaine","mois","conges","indispo","annee"].forEach(function(t){var el=document.getElementById("hview-"+t);if(el)el.classList.toggle("hidden",t!==tab);});
+  ["semaine","mois","conges","indispo","contrats","annee"].forEach(function(t){var el=document.getElementById("hview-"+t);if(el)el.classList.toggle("hidden",t!==tab);});
   if(tab==="semaine")renderHSem();
   if(tab==="mois")renderHMois();
-  if(tab==="conges")renderHConges();
+  if(tab==="conges"){rhRequestViews.conges="pending";renderHConges();}
   if(tab==="annee")renderHAnnee();
-  if(tab==="indispo")renderIndispoTab();
+  if(tab==="contrats")rhRenderDashboard();
+  if(tab==="indispo"){rhRequestViews.indispo="pending";renderIndispoTab();}
 }
 function semDate(){var d=new Date();d.setDate(d.getDate()+HSO*7);return d;}
 function semLabel(d){return "Semaine du "+d.getDate()+" "+MS[d.getMonth()]+" "+d.getFullYear();}
@@ -2860,6 +2873,27 @@ function buildCS(){
   var entries=isGerCS?Object.entries(EMP):Object.entries(EMP).filter(function(kv){return kv[0]===myEmpIdCS;});
   sel.innerHTML=entries.map(function(kv){return "<option value=\""+kv[0]+"\">"+kv[1].name+"</option>";}).join("");
 }
+var rhRequestViews={conges:"pending",indispo:"pending"};
+function rhRequestGroup(status,end,today){
+  if(status==="refused"||end<today)return "history";
+  return status==="accepted"?"accepted":"pending";
+}
+function rhRequestTabs(section){
+  return '<div class="ctabs" role="group" aria-label="Filtrer les demandes">'+[
+    ["pending","À traiter"],["accepted","Validées"],["history","Historique"]
+  ].map(function(tab){
+    var active=rhRequestViews[section]===tab[0];
+    return '<button type="button" class="ctab'+(active?' active':'')+'" aria-pressed="'+active+'" data-request-section="'+section+'" data-request-view="'+tab[0]+'">'+tab[1]+'</button>';
+  }).join('')+'</div>';
+}
+document.addEventListener("click",function(event){
+  var button=event.target.closest("[data-request-view]");
+  if(!button)return;
+  var section=button.dataset.requestSection;
+  rhRequestViews[section]=button.dataset.requestView;
+  if(section==="conges")renderHConges();
+  if(section==="indispo")renderIndispos();
+});
 function renderHConges(){
   var el=document.getElementById("hview-conges");buildCS();
   var isGerCG=CU&&CU.role==="gerant";
@@ -2881,7 +2915,10 @@ function renderHConges(){
   var myEmpId=Object.keys(EMP).find(function(k){return EMP[k].name===(CU?CU.name:"");});
   var isGer=CU&&CU.role==="gerant";
   sold+="<div style=\"font-size:11px;color:var(--tl);padding:6px\">Demandes en attente : "+CGL.filter(function(c){return c.type==="CP"&&c.status==="pending";}).reduce(function(n,c){return n+joursOuvres(c.from,c.to);},0)+" jours (non déduits)</div>";
-  var sorted=[].concat(isGerCG?CGL:CGL.filter(function(c){return c.empId===myEmpIdCG;})).sort(function(a,b){return a.from.localeCompare(b.from);});
+  var today=tod();
+  var sorted=(isGerCG?CGL:CGL.filter(function(c){return c.empId===myEmpIdCG;}))
+    .filter(function(c){return rhRequestGroup(c.status,c.to,today)===rhRequestViews.conges;})
+    .sort(function(a,b){return a.from.localeCompare(b.from);});
   var icons={accepted:"OK",pending:"...",refused:"X"};
   var lbl={accepted:"Accepte",pending:"En attente",refused:"Refuse"};
   var cards=sorted.map(function(c){
@@ -2905,7 +2942,7 @@ function renderHConges(){
     +"<div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:12px\">"
     +"<div style=\"font-size:15px;font-weight:800;color:var(--g1)\">Demandes ("+sorted.length+")</div>"
     +"<button class=\"btn-add\" onclick=\"openCgModal()\">+ Demande</button></div>"
-    +(cards||"<div class=\"card\" style=\"text-align:center;color:var(--tl);padding:20px\">Aucune demande</div>");
+    +rhRequestTabs("conges")+(cards||"<div class=\"card\" style=\"text-align:center;color:var(--tl);padding:20px\">Aucune demande</div>");
 }
 function openCgModal(){
   buildCS();
@@ -3062,16 +3099,16 @@ function openEmpDetail(id){
   document.getElementById("rhDetail").classList.remove("hidden");
   document.querySelectorAll("[id^='etab-']").forEach(function(b){b.classList.remove("active");});
   document.getElementById("etab-infos").classList.add("active");
-  ["epInfos","epHeures","epEcole","epFormation","epComp","epEdit"].forEach(function(p){document.getElementById(p).classList.add("hidden");});
+  ["epInfos","epEcole","epFormation","epComp","epEdit"].forEach(function(p){document.getElementById(p).classList.add("hidden");});
   document.getElementById("epInfos").classList.remove("hidden");
   // Show école tab only for alternants
   var ecoleTab=document.getElementById("etab-ecole");
   if(ecoleTab)ecoleTab.style.display=(EMP[id]&&(EMP[id].ct==="Alternance"||EMP[id].contract==="Stage"||EMP[id].contract==="Alternance"))?"":"none";
-  renderEmpHdr(id);renderEpInfos(id);renderEpHeures(id);renderEpComp(id);renderEpEdit(id);
+  renderEmpHdr(id);renderEpInfos(id);renderEpComp(id);renderEpEdit(id);
 }
 function empTab(tab,btn){
   document.querySelectorAll("[id^='etab-']").forEach(function(b){b.classList.remove("active");});btn.classList.add("active");
-  var map={infos:"epInfos",heures:"epHeures",ecole:"epEcole",formation:"epFormation",comp:"epComp",edit:"epEdit"};
+  var map={infos:"epInfos",ecole:"epEcole",formation:"epFormation",comp:"epComp",edit:"epEdit"};
   Object.values(map).forEach(function(p){document.getElementById(p).classList.add("hidden");});
   document.getElementById(map[tab]).classList.remove("hidden");
   if(tab==="formation")renderEpFormation(CEID);
@@ -3099,44 +3136,6 @@ function renderEpInfos(id){
     +"<div class=\"irow\"><div class=\"ilbl\">Cles</div><div class=\"ival\">"+(e.keys?"Oui":"Non")+"</div></div>"
     +"<div class=\"irow\"><div class=\"ilbl\">Boom</div><div class=\"ival\">"+(e.boom?"Oui":"Non")+"</div></div>"
     +(e.note?"<div class=\"irow\"><div class=\"ilbl\">Note</div><div class=\"ival\" style=\"font-size:12px\">"+e.note+"</div></div>":"")+"</div>";
-}
-async function renderEpHeures(id){
-  var e=EMP[id];if(!e)return;
-  var acq=cpAcq(e),pos=cpPos(id),restCP=Math.max(0,acq-pos),now=new Date(),nowY=now.getFullYear(),nowM=now.getMonth()+1;
-  var semDow=(now.getDay()+6)%7,monday=new Date(now);monday.setDate(now.getDate()-semDow);
-  var weekStart=ymdLocal(monday),weekEndD=new Date(monday);weekEndD.setDate(monday.getDate()+6),weekEnd=ymdLocal(weekEndD);
-  var weekRows=await supaGet("planning","emp_nom=eq."+encodeURIComponent(e.name)+"&date=gte."+weekStart+"&date=lte."+weekEnd+"&limit=200")||[];
-  var hs=hoursFromShifts(weekRows,e.name),cibleSem=getWeekTargetForEmp(id,monday),diffSem=Math.round((hs-cibleSem)*10)/10;
-  var hMoisContrat=getHMoisForEmp(id,nowY,nowM),hMoisReel=await hMoisFromSupabase(e.name,nowY,nowM),ecartMois=Math.round((hMoisReel-hMoisContrat)*10)/10;
-  var moisNoms=["","Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
-  var annualCard="";
-  if(isCDIAnnualise(e)&&e.hA){
-    var yStart=nowY+"-01-01",cut=tod();if(e.contractEnd&&e.contractEnd<cut)cut=e.contractEnd;
-    var yearRows=await supaGet("planning","emp_nom=eq."+encodeURIComponent(e.name)+"&date=gte."+yStart+"&date=lte."+cut+"&limit=2500")||[];
-    var cum=hoursFromShifts(rhCdiRows(yearRows,e),e.name),expected=getAnnualExpectedAtDate(e,nowY,cut),diffA=Math.round((cum-expected)*10)/10,restA=Math.max(0,Math.round((parseFloat(e.hA)-cum)*10)/10);
-    var pct=Math.min(100,parseFloat(e.hA)>0?Math.round(cum/parseFloat(e.hA)*100):0);
-    annualCard="<div class=\"card\"><div class=\"ctitle\">CDI annualisé — suivi "+nowY+"</div>"
-      +"<div class=\"irow\"><div class=\"ilbl\">Quota annuel</div><div class=\"ival\">"+fmtH(e.hA)+"h</div></div>"
-      +"<div class=\"irow\"><div class=\"ilbl\">Cumul planifié à date</div><div class=\"ival\">"+fmtH(cum)+"h</div></div>"
-      +"<div class=\"irow\"><div class=\"ilbl\">Repère à date</div><div class=\"ival\">"+fmtH(expected)+"h</div></div>"
-      +"<div class=\"irow\"><div class=\"ilbl\">Avance / retard</div><div class=\"ival\" style=\"color:"+(diffA>=0?"var(--g2)":"var(--red)")+"\">"+(diffA>=0?"+":"")+fmtH(diffA)+"h</div></div>"
-      +"<div class=\"irow\"><div class=\"ilbl\">Restant sur quota</div><div class=\"ival\">"+fmtH(restA)+"h</div></div>"
-      +"<div class=\"pwrap\"><div class=\"pbar\" style=\"width:"+pct+"%\"></div></div></div>";
-  }
-  var moisCard="<div class=\"card\"><div class=\"ctitle\">"+moisNoms[nowM]+" "+nowY+"</div>"
-    +"<div class=\"irow\"><div class=\"ilbl\">Heures planifiées</div><div class=\"ival\">"+fmtH(hMoisReel)+"h</div></div>"
-    +"<div class=\"irow\"><div class=\"ilbl\">"+(isCDIAnnualise(e)?"Moyenne indicative":"Objectif du mois")+"</div><div class=\"ival\">"+fmtH(hMoisContrat)+"h</div></div>"
-    +"<div class=\"irow\"><div class=\"ilbl\">"+(isCDIAnnualise(e)?"Écart indicatif du mois":"Écart")+"</div><div class=\"ival\" style=\"color:"+(ecartMois>=0?"var(--g2)":"var(--red)")+"\">"+(ecartMois>=0?"+":"")+fmtH(ecartMois)+"h</div></div>"
-    +(isCDIAnnualise(e)?"<div style=\"font-size:10px;color:var(--tl);margin-top:6px\">Repère de pilotage uniquement : le solde d’annualisation cumulé ci-dessus fait foi pour le suivi.</div>":"")+"</div>";
-  var semaineCard="<div class=\"card\"><div class=\"ctitle\">Semaine en cours</div>"
-    +"<div class=\"irow\"><div class=\"ilbl\">Planifiées</div><div class=\"ival\">"+fmtH(hs)+"h</div></div>"
-    +"<div class=\"irow\"><div class=\"ilbl\">"+(isCDIAnnualise(e)?"Contrat semaine":"Cible indicative")+"</div><div class=\"ival\">"+fmtH(cibleSem)+"h</div></div>"
-    +"<div class=\"irow\"><div class=\"ilbl\">Écart</div><div class=\"ival\" style=\"color:"+(diffSem>=0?"var(--g2)":"var(--red)")+"\">"+(diffSem>=0?"+":"")+fmtH(diffSem)+"h</div></div></div>";
-  var cpCard="<div class=\"card\"><div class=\"ctitle\">Congés payés</div><div style=\"display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;text-align:center\">"
-    +"<div style=\"background:#e8f5e9;border-radius:8px;padding:10px\"><div style=\"font-size:22px;font-weight:900;color:var(--g2)\">"+acq+"j</div><div style=\"font-size:10px;color:var(--tl)\">Acquis</div></div>"
-    +"<div style=\"background:#fff3e0;border-radius:8px;padding:10px\"><div style=\"font-size:22px;font-weight:900;color:var(--orange)\">"+pos+"j</div><div style=\"font-size:10px;color:var(--tl)\">Posés</div></div>"
-    +"<div style=\"background:#e3f2fd;border-radius:8px;padding:10px\"><div style=\"font-size:22px;font-weight:900;color:var(--blue)\">"+restCP+"j</div><div style=\"font-size:10px;color:var(--tl)\">Restants</div></div></div></div>";
-  document.getElementById("epHeures").innerHTML=annualCard+moisCard+semaineCard+cpCard;
 }
 function renderEpComp(id){
   var e=EMP[id];
@@ -3289,8 +3288,10 @@ function refreshEmpHoursEditor(id){
   var isCdi=!!(ht&&canAnnual&&ht.value==="CDI annualise");
   var block=document.getElementById("cdi-hours-block");if(block)block.style.display=isCdi?"block":"none";
   var title=document.getElementById("monthly-hours-title"),help=document.getElementById("monthly-hours-help");
-  if(title)title.textContent=isCdi?"📅 Ajustements mensuels (facultatif)":"📅 Volume mensuel";
-  if(help)help.textContent=isCdi?"Le suivi principal est annuel. Sans ajustement, le repère mensuel est calculé automatiquement depuis les heures/semaine. Vous n’avez rien à saisir ici au quotidien.":"Saisissez uniquement les mois travaillés. Un mois vide vaut 0 h. 0 h est une valeur valide.";
+  var monthly=document.getElementById("monthly-hours-block");
+  if(monthly)monthly.style.display=isCdi?"none":"";
+  if(title)title.textContent="📅 Volume mensuel";
+  if(help)help.textContent="Saisissez uniquement les mois travaillés. Un mois vide vaut 0 h. 0 h est une valeur valide.";
 }
 function renderEpEdit(id){
   var e=EMP[id],lvls=["N1","N2","N3","N4","ALT","RH"],conts=["CDD","CDI","Alternance","Stage","SASU","Partenaire"];
@@ -3330,12 +3331,12 @@ async function saveEmpEdit(id){
     var hwEl=document.getElementById("ef-hw"),hw=hwEl?parseFloat(hwEl.value):NaN;if(!isNaN(hw))e.hW=hw;
     var haEl=document.getElementById("ef-ha"),ha=haEl?parseFloat(haEl.value):NaN;e.hA=isNaN(ha)?null:ha;
   }
-  if(!confirmedContract)e.h_mensuel=readHMensuelEditor(id);e.since=document.getElementById("ef-start").value;
+  if(!confirmedContract&&!isCDIAnnualise(e))e.h_mensuel=readHMensuelEditor(id);e.since=document.getElementById("ef-start").value;
   var efEnd=document.getElementById("ef-end");if(efEnd)e.contractEnd=efEnd.value||null;
   e.pin=document.getElementById("ef-pin").value;e.keys=document.getElementById("ef-keys").checked;e.boom=document.getElementById("ef-boom").checked;e.mgr=document.getElementById("ef-mgr").checked;
   var _prec=document.getElementById("ef-precarite");if(_prec)e.prime_precarite=_prec.checked;
   var saveRes=await dbUpdateEmploye(id,e);if(saveRes===null){showToast("⚠️ Erreur Supabase - non sauvegardé");return;}
-  logActivity('Fiche employe modifiee',e.name,'rh');renderEmpHdr(id);renderEpInfos(id);renderEmpList();renderEpHeures(id);showToast("Fiche enregistree !");
+  logActivity('Fiche employe modifiee',e.name,'rh');renderEmpHdr(id);renderEpInfos(id);renderEmpList();showToast("Fiche enregistree !");
 }
 function delEmp(id){return rhArchive(id,true);}
 function refreshNewEmpHoursEditor(){
@@ -5237,10 +5238,10 @@ function renderIndispos(){
   var isGer=CU&&CU.role==="gerant";
   var myEmpId=Object.keys(EMP).find(function(k){return EMP[k].name===(CU?CU.name:"");});
   var list=isGer?[].concat(INDISPO):INDISPO.filter(function(x){return x.empId===myEmpId;});
+  var today=tod(),top=rhRequestTabs("indispo");
+  list=list.filter(function(x){return rhRequestGroup(x.status,x.date,today)===rhRequestViews.indispo;});
   list.sort(function(a,b){return a.date.localeCompare(b.date);});
-  var pending=INDISPO.filter(function(x){return x.status==="pending";}).length;
-  var top=isGer&&pending?"<div style='background:#fff3e0;border-radius:8px;padding:10px;margin-bottom:12px;border-left:4px solid var(--gold)'><b style='color:var(--orange)'>"+pending+" demande(s) en attente</b></div>":"";
-  if(!list.length){el.innerHTML=top+"<div style='text-align:center;color:var(--tl);padding:20px'>Aucune indisponibilite</div>";return;}
+  if(!list.length){el.innerHTML=top+"<div class='card'>Aucune indisponibilité</div>";return;}
   var sCol={pending:"var(--orange)",accepted:"var(--g2)",refused:"var(--red)"};
   var sBg={pending:"#fff8e1",accepted:"#e8f5e9",refused:"#ffebee"};
   var sTxt={pending:"En attente",accepted:"Acceptee",refused:"Refusee"};
@@ -7440,7 +7441,7 @@ async function refreshAllData(){
         for(var ddd=0;ddd<7;ddd++) PD[ddd]=[];
         planRows2.forEach(function(row){
           var di=wDates.indexOf(row.date);
-          if(di>=0) PD[di].push({id:row.id,name:row.emp_nom,start:row.heure_debut,end:row.heure_fin,poste:row.poste||""});
+          if(di>=0) PD[di].push({id:row.id,name:row.emp_nom,start:row.heure_debut,end:row.heure_fin,poste:row.poste||"",rh_scheduled_absence_minutes:row.rh_scheduled_absence_minutes});
         });
       }
     }
@@ -7490,7 +7491,6 @@ async function saveCPAjust(){
     if(EMP[empId])EMP[empId].cp_ajust=Number(saved.cp_ajust);
     logActivity("CP modifié",e.name+" : "+totalVoulu+"j"+(note?" — "+note:""),"rh");
     closeModal("mCPAjust");renderHConges();
-    if(CEID===empId&&document.getElementById("epHeures")&&!document.getElementById("epHeures").classList.contains("hidden"))renderEpHeures(empId);
     showToast("CP enregistrés : "+totalVoulu+"j acquis pour "+e.name.split(" ")[0]);
   }catch(err){showToast("Ajustement CP non enregistré. Vérifiez la connexion et réessayez.");}
   finally{CP_ADJUST_SAVING=false;if(btn)btn.disabled=false;}
@@ -7534,7 +7534,7 @@ async function refreshAllData(){
         for(var ddd=0;ddd<7;ddd++) PD[ddd]=[];
         planRows2.forEach(function(row){
           var di=wDates.indexOf(row.date);
-          if(di>=0) PD[di].push({id:row.id,name:row.emp_nom,start:row.heure_debut,end:row.heure_fin,poste:row.poste||""});
+          if(di>=0) PD[di].push({id:row.id,name:row.emp_nom,start:row.heure_debut,end:row.heure_fin,poste:row.poste||"",rh_scheduled_absence_minutes:row.rh_scheduled_absence_minutes});
         });
       }
     }
@@ -7846,7 +7846,11 @@ function planningLegend(){
   return "<div class='planning-legend'>"+items.map(function(p){var s=planningStyleFor(p);return "<span style='background:"+s.bg+";color:"+s.fg+"'>"+s.label+"</span>";}).join("")+"</div>";
 }
 function ymdLocal(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
-function rhAbsenceHours(r){var p=(r.poste||"").trim().toLowerCase();return p!=="absent - maladie hors carence"&&/absent|maladie/i.test(p)?0:calcH(r.heure_debut||r.start,r.heure_fin||r.end);}
+function rhAbsenceHours(r){
+  var poste=(r.poste||"").trim().toLowerCase();
+  if(poste==="absent - maladie hors carence")return (Number(r.rh_scheduled_absence_minutes)||0)/60;
+  return /absent|maladie/i.test(poste)?0:calcH(r.heure_debut||r.start,r.heure_fin||r.end);
+}
 function hoursFromShifts(rows,name){
   var total=0;
   (rows||[]).forEach(function(r){
@@ -8019,6 +8023,7 @@ async function renderPlanningMonth(){
   html+="<div class='stitle' style='font-size:17px;margin:16px 0 8px'>Heures du mois</div><div class='month-hours-grid'>";
   empIds.forEach(function(id){var e=EMP[id],planned=hoursFromShifts(rows,e.name),target=getHMoisForEmp(id,y,m+1),remaining=Math.round((target-planned)*10)/10,annual=isCDIAnnualise(e),col=remaining>=0?"var(--g2)":"var(--red)";html+="<div class='month-hours-card' style='border-left-color:"+col+"'><div style='font-size:13px;font-weight:900;color:var(--g1)'>"+e.name+"</div><div style='font-size:12px;font-weight:800;margin-top:2px'>"+fmtH(planned)+" h planifiées</div><div style='font-size:10px;color:"+col+";font-weight:800;margin-top:2px'>"+(annual?("Repère moyen "+fmtH(target)+" h · écart indicatif "+(planned-target>=0?"+":"")+fmtH(Math.round((planned-target)*10)/10)+" h"):(remaining>=0?"Reste "+fmtH(remaining)+" h sur "+fmtH(target)+" h":"Dépassement de "+fmtH(Math.abs(remaining))+" h"))+"</div></div>";});
   el.innerHTML=html+"</div>";
+  rhMountMonthReview(monthStart,el);
 }
 async function openPlanningDate(dateStr){
   var target=new Date(dateStr+"T12:00:00"),now=new Date(),nowDow=(now.getDay()+6)%7,targetDow=(target.getDay()+6)%7;
@@ -9249,6 +9254,7 @@ function doExportRH(type){
   var year = parseInt(parts[0]);
   var month = parseInt(parts[1]);
   closeModal("mExportRH");
+  if(sel.value>="2026-11"){rhExportReviewedMonth(type,sel.value+"-01");return;}
   if(type==="pdf") exportRH_PDF(year, month);
   else exportRH_CSV(year, month);
 }
@@ -9529,7 +9535,8 @@ buildLS();
 <button class="vbtn" style="background:#1565c0;margin-top:8px" onclick="doExportRH('csv')">📊 CSV (Excel)</button>
 <button class="cnclbtn" onclick="closeModal('mExportRH')">Annuler</button>
 </div></div>
-<script src="rh-contracts.js?v=20261102-1"></script>
+<script src="rh-contracts.js?v=20261208-3"></script>
+<script src="rh-month.js?v=20261208-3"></script>
 <script>
 async function jpRestoreSession(){var token;try{token=localStorage.getItem("jp_session_v1");}catch(e){return;}if(!token||CU)return;try{var r=await supaPost("rpc/jp_restore_session",{p_token:token});if(!r||!r.id){if(r!==null)localStorage.removeItem("jp_session_v1");return;}if(CU)return;CU={id:r.id,name:r.name,role:r.manager?"gerant":"employe"};RH.token=token;await rhLoad();jpEnterApp();}catch(e){CU=null;RH.token=null;}}
 window.addEventListener("load",jpRestoreSession);
