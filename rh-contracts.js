@@ -55,7 +55,7 @@ async function rhArchive(id,archived){if(!confirm(archived?'Archiver cette perso
 async function rhExport(id){try{var d=await rhDetail(id,true),s=rhCalculate(d.contract,d.shifts,d.coverage,tod()),rows=[['Contrat',d.contract.label],['Début',d.contract.start_date],['Fin',d.contract.end_date],['Référence heures',d.contract.base_hours],['Projection heures',s.total/60],['Plafond heures',s.max==null?'':s.max/60],[],['Date','Début prévu','Fin prévue','Poste','Statut','Heures validées','Motif']];d.shifts.concat(d.unassigned).sort(function(a,b){return a.date.localeCompare(b.date);}).forEach(function(p){rows.push([p.date,p.heure_debut,p.heure_fin,p.poste,p.actual?'Validé':p.contract_id?'Planifié':'Historique non rattaché',p.actual?p.actual.minutes/60:'',p.actual?p.actual.note:'']);});var csv='\uFEFF'+rows.map(function(r){return r.map(function(v){var t=String(v==null?'':v);if(/^[=+@-]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';}).join(';');}).join('\r\n');var a=document.createElement('a'),url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.href=url;a.download='contrat-'+id+'.csv';a.click();setTimeout(function(){URL.revokeObjectURL(url);},1000);}catch(e){showToast(e.message);}}
 async function rhPlanningCounters(){if(!CU||CU.role!=='gerant'||!RH.token)return;var host=document.getElementById('rhPlanningCounters');if(!host)return;var generation=RH.generation,nonce=host.dataset.render=String(Date.now())+Math.random(),date=document.getElementById('shiftDate')?document.getElementById('shiftDate').value:tod();var cs=RH.contracts.filter(function(c){return c.confirmed&&c.mode==='seasonal'&&!c.closed_at&&RH.archived.indexOf(c.emp_id)<0;});host.innerHTML=cs.length?'<small>Chargement des compteurs saisonniers…</small>':'<small>Contrats saisonniers : ouvrir la fiche RH pour vérifier les dates et activer le suivi. Les historiques existants sont conservés.</small>';try{var details=await Promise.all(cs.map(function(c){return rhDetail(c.id,true);}));if(generation!==RH.generation||host.dataset.render!==nonce)return;if(!details.length)return;host.innerHTML=details.map(function(d){return '<button style="text-align:left;padding:10px;border:1px solid #ddd;border-radius:10px;background:#fff;min-width:180px" onclick="rhOpenContract(\''+d.contract.id+'\')"><b>'+rhEscape(EMP[d.contract.emp_id].name)+'</b>'+rhSummary(d)+'</button>';}).join('');rhPaintCounters();}catch(e){host.textContent='Compteurs indisponibles : '+e.message;}}
 async function rhShiftPreview(){var host=document.getElementById('rhShiftPreview');if(!host||!RH.token||!CU||CU.role!=='gerant')return;var req=host.dataset.req=String(Date.now())+Math.random();var name=document.getElementById('shiftEmp').value,date=document.getElementById('shiftDate').value,ids=Object.keys(EMP).filter(function(id){return EMP[id].name===name;});var c=ids.length===1?rhCurrent(ids[0],date):null;if(!c||c.mode!=='seasonal'){host.textContent='';return;}try{var d=await rhDetail(c.id,true),rows=d.shifts.slice(),sourceDay=ESHIFT_ORIG_DAY===null?CDI:ESHIFT_ORIG_DAY,old=ESIDX===null?null:(PD[sourceDay]||[])[ESIDX];if(old)rows=rows.filter(function(p){return p.id!==old.id;});rows.push({date:date,heure_debut:document.getElementById('shiftStart').value,heure_fin:document.getElementById('shiftEnd').value,poste:document.getElementById('shiftPoste').value});var s=rhCalculate(c,rows,d.coverage,tod());if(host.dataset.req!==req)return;host.innerHTML='<b>Après enregistrement</b><br>'+rhHours(s.total)+' / '+rhHours(s.base)+' · '+s.pct.toFixed(1)+' %<br>Marge avant plafond : '+rhHours(s.margin)+(s.margin<0?' · PLAFOND DÉPASSÉ':'')+'<br><small>Projection gérant, brouillons inclus · '+s.missing.length+' semaines à préparer</small>';}catch(e){if(host.dataset.req===req)host.textContent=e.message;}}
-if(typeof module!=='undefined')module.exports={rhCalculate:rhCalculate,rhMinutes:rhMinutes,rhWeeks:rhWeeks};
+if(typeof module!=='undefined')module.exports={rhCalculate:rhCalculate,rhMinutes:rhMinutes,rhWeeks:rhWeeks,rhDashboardEntry:rhDashboardEntry};
 
 async function rhPersonHistory(empId){try{var d=await rhApi('person_history',{emp_id:empId}),modal=document.getElementById('mRhHistory');if(!modal){modal=document.createElement('div');modal.id='mRhHistory';modal.className='mo';document.body.appendChild(modal);}modal.innerHTML='<div class="ms" style="max-height:92vh;overflow:auto"><div class="mh"></div><div class="mtitle">Tout l’historique · '+rhEscape(EMP[empId].name)+'</div><p>'+d.length+' créneaux conservés, tous contrats confondus</p>'+d.map(function(p){return '<div style="padding:8px;border-bottom:1px solid #ddd">'+rhEscape(p.date)+' · '+rhEscape(p.heure_debut)+'–'+rhEscape(p.heure_fin)+' · '+rhEscape(p.poste)+'<br><small>'+(p.contract_id?'Contrat rattaché':'Historique conservé · rattachement à compléter')+'</small></div>';}).join('')+'<button class="cnclbtn" onclick="closeModal(\'mRhHistory\')">Fermer</button></div>';openModal('mRhHistory');}catch(e){showToast(e.message);}}
 
@@ -107,6 +107,22 @@ function rhDashboardCard(contract,today){
  return panel;
 }
 
+function rhDashboardEntry(contract,person,archived,hasConfirmed,today){
+ var legacy=contract.source==='legacy_import'&&!contract.confirmed&&!hasConfirmed;
+ if(!contract.confirmed&&!legacy)return null;
+ var dated=contract;
+ if(legacy&&person){
+  // The legacy import is a snapshot. Later changes are made on the employee file.
+  dated=Object.assign({},contract,{
+   start_date:person.since||contract.start_date,
+   end_date:person.contractEnd===undefined?contract.end_date:person.contractEnd
+  });
+ }
+ var historical=Boolean(archived||dated.closed_at||dated.end_date&&dated.end_date<today);
+ if(!historical&&((!dated.start_date&&dated.mode!=='cdi')||dated.start_date>today))return null;
+ return {contract:dated,historical:historical};
+}
+
 function rhRenderDashboard(){
  var host=document.getElementById('hview-contrats');
  if(!host)return;
@@ -119,13 +135,13 @@ function rhRenderDashboard(){
  var current=[];
  var history=[];
  RH.contracts.forEach(function(contract){
-  var fallback=contract.source==='legacy_import'&&
-    !RH.contracts.some(function(other){return other.emp_id===contract.emp_id&&other.confirmed;});
-  if(!contract.confirmed&&!fallback)return;
-  if(!contract.start_date&&contract.mode!=='cdi')return;
   var archived=RH.archived.includes(contract.emp_id);
-  if(archived||contract.closed_at||contract.end_date&&contract.end_date<today)history.push(contract);
-  else if(!contract.start_date||contract.start_date<=today)current.push(contract);
+  var hasConfirmed=RH.contracts.some(function(other){
+   return other.emp_id===contract.emp_id&&other.confirmed;
+  });
+  var entry=rhDashboardEntry(contract,EMP[contract.emp_id],archived,hasConfirmed,today);
+  if(!entry)return;
+  (entry.historical?history:current).push(entry.contract);
  });
  var heading=document.createElement('h2');
  heading.textContent='Contrats en cours';

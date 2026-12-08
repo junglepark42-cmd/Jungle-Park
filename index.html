@@ -9535,7 +9535,7 @@ buildLS();
 <button class="vbtn" style="background:#1565c0;margin-top:8px" onclick="doExportRH('csv')">📊 CSV (Excel)</button>
 <button class="cnclbtn" onclick="closeModal('mExportRH')">Annuler</button>
 </div></div>
-<script src="rh-contracts.js?v=20261208-3"></script>
+<script src="rh-contracts.js?v=20261208-4"></script>
 <script src="rh-month.js?v=20261208-3"></script>
 <script>
 async function jpRestoreSession(){var token;try{token=localStorage.getItem("jp_session_v1");}catch(e){return;}if(!token||CU)return;try{var r=await supaPost("rpc/jp_restore_session",{p_token:token});if(!r||!r.id){if(r!==null)localStorage.removeItem("jp_session_v1");return;}if(CU)return;CU={id:r.id,name:r.name,role:r.manager?"gerant":"employe"};RH.token=token;await rhLoad();jpEnterApp();}catch(e){CU=null;RH.token=null;}}
