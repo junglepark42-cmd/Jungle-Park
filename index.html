@@ -250,6 +250,25 @@ body{font-family:'Nunito',sans-serif;background:#0e2918;min-height:100vh;color:v
 </style>
 <style>
 #rh-pointage { left: 16px; right: auto; min-width: 46px; }
+
+.rh-contract-card{padding:16px;border:1px solid #dfe9e1}
+.rh-contract-card .ctitle{margin:0 0 4px;font-size:17px}
+.rh-contract-period{color:#486358;font-size:13px;margin:0 0 12px}
+.rh-contract-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.rh-contract-metric{min-width:0;background:#f0f5f0;padding:9px 10px;border-radius:10px}
+.rh-contract-metric strong,.rh-contract-metric span{display:block}
+.rh-contract-metric strong{font-size:16px;color:#143d2b}
+.rh-contract-metric span{font-size:12px;color:#486358}
+.rh-contract-records{margin:8px 0;border-top:1px solid #e1ebe3;padding:10px 0;color:#233f33}
+.rh-contract-records summary{font-weight:700;cursor:pointer}
+.rh-contract-records li{margin:6px 0;font-size:13px}
+.rh-contract-ledger{width:100%;border-collapse:collapse;font-size:13px}
+.rh-contract-ledger th,.rh-contract-ledger td{padding:6px;text-align:left;white-space:nowrap;border-bottom:1px solid #dfe9e1}
+#mRhContract .rh-contract-sheet{padding-top:0;max-height:92dvh;overflow:auto}
+.rh-contract-closebar{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;padding:12px 0;border-bottom:1px solid #dfe9e1;margin-bottom:12px}
+.rh-contract-closebar .mtitle{margin:0}
+.rh-contract-closebar button{flex:none;padding:9px 12px;border:1px solid #9db8a8;border-radius:9px;background:#f0f5f0;color:#143d2b;font:inherit;font-weight:700;min-height:44px}
+
 .rh-dialog { width: min(94vw, 680px); max-height: 84dvh; overflow: auto; border: 0; border-radius: 16px; padding: 18px; color: var(--g1); }
 .rh-dialog::backdrop { background: #101d17a6; }
 .rh-dialog details, .rh-review-line { border-bottom: 1px solid #dfe9e1; padding: 10px 0; }
@@ -9535,7 +9554,7 @@ buildLS();
 <button class="vbtn" style="background:#1565c0;margin-top:8px" onclick="doExportRH('csv')">📊 CSV (Excel)</button>
 <button class="cnclbtn" onclick="closeModal('mExportRH')">Annuler</button>
 </div></div>
-<script src="rh-contracts.js?v=20261208-4"></script>
+<script src="rh-contracts.js?v=20261208-5"></script>
 <script src="rh-month.js?v=20261208-3"></script>
 <script>
 async function jpRestoreSession(){var token;try{token=localStorage.getItem("jp_session_v1");}catch(e){return;}if(!token||CU)return;try{var r=await supaPost("rpc/jp_restore_session",{p_token:token});if(!r||!r.id){if(r!==null)localStorage.removeItem("jp_session_v1");return;}if(CU)return;CU={id:r.id,name:r.name,role:r.manager?"gerant":"employe"};RH.token=token;await rhLoad();jpEnterApp();}catch(e){CU=null;RH.token=null;}}

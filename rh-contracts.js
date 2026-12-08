@@ -37,7 +37,7 @@ async function rhOpenContract(id){try{var d=await rhDetail(id,true);rhContractFo
 function rhField(label,id,type,value,step){return '<div class="fr"><label>'+label+'</label><input id="'+id+'" type="'+type+'" '+(step?'step="'+step+'"':'')+' value="'+rhEscape(value==null?'':value)+'"></div>';}
 var RH_EDIT=null;
 function rhContractForm(c){RH_EDIT=JSON.parse(JSON.stringify(c));var modal=document.getElementById('mRhContract');if(!modal){modal=document.createElement('div');modal.id='mRhContract';modal.className='mo';document.body.appendChild(modal);}var locked=!!c.closed_at;
- modal.innerHTML='<div class="ms" style="max-height:92vh;overflow:auto"><div class="mh"></div><div class="mtitle">Contrat · '+rhEscape(EMP[c.emp_id].name)+'</div><div id="rhContractForm"><fieldset '+(locked?'disabled':'')+' style="border:0">'+rhField('Intitulé','rhcLabel','text',c.label)+rhField('Type : CDD, CDI…','rhcKind','text',c.kind)+'<div class="fr"><label>Compteur</label><select id="rhcMode"><option value="legacy">Historique / autre</option><option value="seasonal">Saisonnier lissé</option><option value="cdi">CDI annualisé existant</option></select></div><div class="fg2">'+rhField('Début réel du contrat','rhcStart','date',c.start_date)+rhField('Fin réelle du contrat','rhcEnd','date',c.end_date)+'</div>'+rhField('Volume total de référence (saisonnier)','rhcBase','number',c.base_hours,'0.01')+'<div class="fg2">'+rhField('Base mensuelle payée','rhcMonth','number',c.monthly_hours,'0.01')+rhField('Plafond supplémentaire (%)','rhcExtra','number',c.extra_pct,'0.1')+'</div><div class="fg2">'+rhField('CDI : heures/semaine','rhcWeek','number',c.weekly_hours,'0.01')+rhField('CDI : quota annuel','rhcYear','number',c.yearly_hours,'0.01')+'</div><div style="font-size:12px;margin:8px 0">Objectifs par mois : répartition de la référence, indépendante du planning. Un champ vide reste inconnu. Aucun prorata automatique des mois incomplets.</div><div id="rhTargets"></div><button type="button" class="cnclbtn" onclick="rhBuildTargets(true)">Préparer les mois de la période</button><label><input id="rhcConfirmed" type="checkbox" '+(c.confirmed?'checked':'')+'> Dates, volume et rattachement historique vérifiés</label></fieldset>'+(locked?'': '<button class="vbtn" id="rhSaveContract" onclick="rhSaveContract()">Enregistrer le contrat</button>')+'</div><div id="rhContractDetail"></div><button class="cnclbtn" onclick="closeModal(\'mRhContract\')">Fermer</button></div>';
+ modal.innerHTML='<div class="ms rh-contract-sheet"><div class="rh-contract-closebar"><div class="mtitle">Contrat · '+rhEscape(EMP[c.emp_id].name)+'</div><button type="button" onclick="closeModal(\'mRhContract\')">Fermer</button></div><div id="rhContractForm"><fieldset '+(locked?'disabled':'')+' style="border:0">'+rhField('Intitulé','rhcLabel','text',c.label)+rhField('Type : CDD, CDI…','rhcKind','text',c.kind)+'<div class="fr"><label>Compteur</label><select id="rhcMode"><option value="legacy">Historique / autre</option><option value="seasonal">Saisonnier lissé</option><option value="cdi">CDI annualisé existant</option></select></div><div class="fg2">'+rhField('Début réel du contrat','rhcStart','date',c.start_date)+rhField('Fin réelle du contrat','rhcEnd','date',c.end_date)+'</div>'+rhField('Volume total de référence (saisonnier)','rhcBase','number',c.base_hours,'0.01')+'<div class="fg2">'+rhField('Base mensuelle payée','rhcMonth','number',c.monthly_hours,'0.01')+rhField('Plafond supplémentaire (%)','rhcExtra','number',c.extra_pct,'0.1')+'</div><div class="fg2">'+rhField('CDI : heures/semaine','rhcWeek','number',c.weekly_hours,'0.01')+rhField('CDI : quota annuel','rhcYear','number',c.yearly_hours,'0.01')+'</div><div style="font-size:12px;margin:8px 0">Objectifs par mois : répartition de la référence, indépendante du planning. Un champ vide reste inconnu. Aucun prorata automatique des mois incomplets.</div><div id="rhTargets"></div><button type="button" class="cnclbtn" onclick="rhBuildTargets(true)">Préparer les mois de la période</button><label><input id="rhcConfirmed" type="checkbox" '+(c.confirmed?'checked':'')+'> Dates, volume et rattachement historique vérifiés</label></fieldset>'+(locked?'': '<button class="vbtn" id="rhSaveContract" onclick="rhSaveContract()">Enregistrer le contrat</button>')+'</div><div id="rhContractDetail"></div></div>';
  document.getElementById('rhcMode').value=c.mode;rhBuildTargets(false);openModal('mRhContract');}
 function rhBuildTargets(readCurrent){var c=RH_EDIT,targets=JSON.parse(JSON.stringify(c.monthly_targets||{}));if(readCurrent)document.querySelectorAll('[data-rh-month]').forEach(function(el){var a=el.dataset.rhMonth.split('-');targets[a[0]]=targets[a[0]]||{};if(el.value==='')delete targets[a[0]][Number(a[1])];else targets[a[0]][Number(a[1])]=Number(el.value);});var start=document.getElementById('rhcStart').value,end=document.getElementById('rhcEnd').value,keys=[];
  if(start&&end&&end>=start){var d=start.slice(0,7)+'-01';for(var i=0;d<=end&&i<120;i++){keys.push(d.slice(0,7));var dt=new Date(d+'T12:00Z');dt.setUTCMonth(dt.getUTCMonth()+1);d=dt.toISOString().slice(0,10);}}
@@ -86,11 +86,12 @@ function rhDashboardCard(contract,today){
  var person=EMP[contract.emp_id],period=rhDashboardPeriod(contract,today);
  var quota=contract.mode==='cdi'?contract.yearly_hours:contract.base_hours;
  var panel=document.createElement('article');
- panel.className='card';
+ panel.className='card rh-contract-card';
  var title=document.createElement('div');
  title.className='ctitle';
  title.textContent=(person?person.name:contract.emp_id)+' · '+contract.kind;
  var dates=document.createElement('p');
+ dates.className='rh-contract-period';
  dates.textContent=period?[period.start,period.end].filter(Boolean).map(jjmmaaaa).join(' → '):'Période antérieure au nouveau suivi';
  var target=document.createElement('p');
  target.textContent=quota==null?'Quota à renseigner':'Quota : '+rhHours(Number(quota)*60);
@@ -194,13 +195,16 @@ async function rhRenderContractLedger(host,contract,period,today){
   var closed=new Map(results[0].map(function(m){return [m.month,m.shifts];}));
   if(!Array.isArray(results[1]))throw new Error('Planning indisponible');
   var open=results[1].filter(function(row){return !row.contract_id||row.contract_id===contract.id;});
-  var confirmed=0,forecast=0,targetToDate=0,knownTarget=true;
+  var confirmed=0,provisional=0,forecast=0,targetToDate=0,knownTarget=true;
   var table=document.createElement('table');
+  table.className='rh-contract-ledger';
   var heading=table.insertRow();
   ['Mois','Repère','Travaillées','Créditées','Statut'].forEach(function(label){rhText(heading,'th',label);});
-  var exceptions=document.createElement('details');
-  rhText(exceptions,'summary','Congés et absences');
-  var exceptionCount=0;
+  var sickDays=new Set(),sickEntries=[],leaveEntries=new Map();
+  var cpRequests=(typeof CGL==='undefined'?[]:CGL).filter(function(request){
+   return request.empId===contract.emp_id&&request.type==='CP'&&request.status==='accepted'&&
+     request.from<=period.end&&request.to>=period.start;
+  });
   for(var month=period.start.slice(0,7)+'-01';month<=period.end;){
    var next=rhDayAdd(month.slice(0,8)+'28',4).slice(0,7)+'-01';
    var snapshot=closed.get(month);
@@ -215,13 +219,14 @@ async function rhRenderContractLedger(host,contract,period,today){
     var credit=snapshot?row.credit_minutes:post==='vacances / cp'?planned:post==='absent - maladie hors carence'?Number(row.rh_scheduled_absence_minutes)||0:0;
     if(snapshot||row.date<=today){works+=work;credits+=credit;}
     if(!snapshot&&row.date>today)forecast+=work+credit;
-    if(absence){
-     exceptionCount++;
-     rhText(exceptions,'p',jjmmaaaa(row.date)+' · '+row.poste+' · '+rhHours(planned)+
-       (credit?' · '+rhHours(credit)+' créditées':''));
+    if(post==='vacances / cp')leaveEntries.set(row.date,(leaveEntries.get(row.date)||0)+credit);
+    if(row.date<=today&&/maladie/.test(post)){
+     sickDays.add(row.date);
+     sickEntries.push(jjmmaaaa(row.date)+' · '+row.poste+' · '+rhHours(credit)+' créditées');
     }
    }
    if(snapshot)confirmed+=works+credits;
+   else provisional+=works+credits;
    if(month<=today){
     if(target==null)knownTarget=false;
     else {
@@ -241,19 +246,55 @@ async function rhRenderContractLedger(host,contract,period,today){
   rhText(heading,'th','Écart');
   var quota=contract.mode==='cdi'?contract.yearly_hours:contract.base_hours;
   host.replaceChildren();
-  rhText(host,'p','Validées au compteur : '+rhHours(confirmed)+
-    (quota==null?'':' · Restant sur le quota : '+rhHours(Math.max(0,Number(quota)*60-confirmed))));
-  rhText(host,'p','Planifiées à venir : '+rhHours(forecast)+
-    (knownTarget?' · Écart validé à date : '+rhHours(Math.round(confirmed-targetToDate)):''));
+  var metrics=document.createElement('div');
+  metrics.className='rh-contract-metrics';
+  host.append(metrics);
+  rhContractMetric(metrics,'Validées au compteur',rhHours(confirmed));
+  rhContractMetric(metrics,'Planifiées à venir',rhHours(forecast));
+  var delta=Math.round(confirmed+provisional-targetToDate);
+  rhContractMetric(metrics,provisional?'Écart à date · provisoire':'Écart à date',
+    knownTarget?(delta===0?'À l’objectif':rhHours(Math.abs(delta))+(delta>0?' d’avance':' de retard')):'Repère à renseigner');
+  if(quota!=null)rhContractMetric(metrics,'Restant après validation',rhHours(Math.max(0,Number(quota)*60-confirmed)));
+  var sickLabel=sickDays.size?sickDays.size+' j avec arrêt enregistré':'Aucun arrêt enregistré';
+  rhContractRecords(host,'Maladie · '+sickLabel,sickEntries);
+  var leaveLabel=[];
+  if(leaveEntries.size)leaveLabel.push(leaveEntries.size+' j au planning');
+  if(cpRequests.length)leaveLabel.push(cpRequests.length+' période'+(cpRequests.length>1?'s':'')+' validée'+(cpRequests.length>1?'s':''));
+  var leaveLines=cpRequests.map(function(request){return jjmmaaaa(request.from)+' au '+jjmmaaaa(request.to);});
+  leaveEntries.forEach(function(minutes,date){
+   if(!cpRequests.some(function(request){return request.from<=date&&request.to>=date;}))
+    leaveLines.push(jjmmaaaa(date)+' · '+rhHours(minutes)+' créditées');
+  });
+  rhContractRecords(host,'Congés payés · '+(leaveLabel.join(' · ')||'Aucun congé enregistré'),leaveLines);
   var ledger=document.createElement('details');
+  ledger.className='rh-contract-records';
   rhText(ledger,'summary','Heures par mois');
   var scroll=document.createElement('div');
   scroll.style.overflowX='auto';
   scroll.append(table);
   ledger.append(scroll);
   host.append(ledger);
-  if(exceptionCount)host.append(exceptions);
  }catch(error){
   if(host.isConnected)host.textContent='Compteurs indisponibles : '+error.message;
  }
+}
+
+function rhContractMetric(container,label,value){
+ var tile=document.createElement('div');
+ tile.className='rh-contract-metric';
+ rhText(tile,'strong',value);
+ rhText(tile,'span',label);
+ container.append(tile);
+}
+
+function rhContractRecords(container,label,entries){
+ var block=document.createElement(entries.length?'details':'div');
+ block.className='rh-contract-records';
+ rhText(block,entries.length?'summary':'p',label);
+ if(entries.length){
+  var list=document.createElement('ul');
+  entries.forEach(function(entry){rhText(list,'li',entry);});
+  block.append(list);
+ }
+ container.append(block);
 }
