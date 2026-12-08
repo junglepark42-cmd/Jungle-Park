@@ -110,7 +110,13 @@ begin
   revision := md5(projection::text);
   if action='month_review' then return projection || jsonb_build_object('revision',revision); end if;
   if payload->>'revision' is distinct from revision then raise exception 'Le mois a changé : rouvrir le récapitulatif'; end if;
-  if exists(select 1 from jsonb_array_elements(projection->'people') as p where p->>'emp_id' is null) then
+  -- Keep the historical placeholder in the month totals without assigning it
+  -- to an employee or contract. Unidentified rows in the new tracking period still block closing.
+  if exists(
+    select 1 from jsonb_array_elements(projection->'people') as p
+    where p->>'emp_id' is null
+      and not (selected_month < date '2026-11-01' and lower(btrim(coalesce(p->>'name','')))='extra')
+  ) then
     raise exception 'Des créneaux doivent être rattachés à un salarié avant la clôture';
   end if;
   if jsonb_typeof(payload->'retained') is distinct from 'array' then raise exception 'Heures retenues manquantes'; end if;

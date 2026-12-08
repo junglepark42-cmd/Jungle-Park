@@ -115,4 +115,25 @@ assert.equal((await monthApi('month_review',{month})).people[0].work_minutes,420
 await assert.rejects(()=>db.query('select * from rh_private.attendance'),/permission denied/);
 await db.exec('reset role');
 console.log('RH sans RLS : session requise, séparation gérant/salarié et tables RH privées vérifiées');
+const october='2026-10-01';
+await monthApi('reopen_month',{month:october,reason:'Test reprise du planning historique'});
+await db.exec(`
+  insert into planning(id,date,emp_nom,heure_debut,heure_fin,poste) values
+    ('oct-extra','2026-10-25','Extra','11:00','19:00','Accueil'),
+    ('oct-unknown','2026-10-25','Personne inconnue','11:00','12:00','Accueil');
+`);
+const historicalRequest='00000000-0000-0000-0000-000000000006';
+const withUnknown=await monthApi('month_review',{month:october});
+await assert.rejects(()=>monthApi('close_month',{month:october,revision:withUnknown.revision,
+  request_id:historicalRequest,retained:[]}),/rattachés à un salarié/);
+await db.exec("delete from planning where id='oct-unknown'");
+const historical=await monthApi('month_review',{month:october});
+await monthApi('close_month',{month:october,revision:historical.revision,request_id:historicalRequest,
+  retained:[{shift_id:'oct',minutes:300},{shift_id:'oct-extra',minutes:480}]});
+const closedHistorical=await monthApi('month_review',{month:october});
+const extra=closedHistorical.people.find(person=>person.name==='Extra');
+assert.equal(extra.emp_id,null);
+assert.equal(extra.work_minutes,480);
+assert.equal(closedHistorical.closed,true);
+console.log('Octobre historique : créneau Extra conservé et salarié inconnu bloqué');
 await db.close();})().catch(e=>{console.error(e);process.exit(1)});
