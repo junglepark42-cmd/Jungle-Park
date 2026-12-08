@@ -8205,23 +8205,21 @@ function hasHMoisOverride(e,year,month){
   if(isLegacyAutoFilledCDIYear(e,year))return false;
   return true;
 }
+function getFixedWeekBase(e){
+  if(!e||!isCDIAnnualise(e)&&!e.mgr&&e.ct!=="Alternance"&&e.contract!=="Alternance")return null;
+  var hours=Number(e.hW);
+  return e.hW!=null&&e.hW!==""&&Number.isFinite(hours)&&hours>=0?hours:null;
+}
 function getHMoisForEmp(empId,year,month){
   var e=EMP[empId];if(!e)return 0;
-  e=rhEffective(e,year+"-"+String(month).padStart(2,"0")+"-15");
-  if(isCDIAnnualise(e)){
-    if(hasHMoisOverride(e,year,month)){
-      var ov=parseFloat(e.h_mensuel[year][month]);
-      if(!isNaN(ov))return ov;
-    }
-    var hw=parseFloat(e.hW);
-    return isNaN(hw)?0:Math.round((hw*52/12)*100)/100;
-  }
-  // Non-CDI annualisé : seul h_mensuel compte. Un mois absent vaut toujours 0.
+  var date=year+"-"+String(month).padStart(2,"0")+"-15",profile=e;
+  e=rhEffective(e,date);
   if(hasHMoisOverride(e,year,month)){
-    var mv=parseFloat(e.h_mensuel[year][month]);
-    return isNaN(mv)?0:mv;
+    var hours=parseFloat(e.h_mensuel[year][month]);
+    if(!isNaN(hours))return hours;
   }
-  return 0;
+  var base=getFixedWeekBase(rhCurrent(empId,date)?e:profile);
+  return base===null?0:Math.round((base*52/12)*100)/100;
 }
 function getActiveDaysInMonth(e,year,month){
   var dim=new Date(year,month,0).getDate(),n=0;
@@ -8232,9 +8230,17 @@ function getActiveDaysInMonth(e,year,month){
   return n;
 }
 function getWeekTargetForEmp(empId,monday){
-  var e=EMP[empId];if(!e)return 0;e=rhEffective(e,ymdLocal(monday));
-  if(isCDIAnnualise(e)){
-    var hw=parseFloat(e.hW);return isNaN(hw)?0:hw;
+  var e=EMP[empId];if(!e)return 0;
+  var date=ymdLocal(monday),effective=rhEffective(e,date);
+  var base=getFixedWeekBase(rhCurrent(empId,date)?effective:e);
+  if(base!==null){
+    if(isCDIAnnualise(effective))return base;
+    var activeDays=0;
+    for(var day=0;day<7;day++){
+      var current=new Date(monday);current.setDate(monday.getDate()+day);
+      if(isEmpActiveOnDate(e,ymdLocal(current)))activeDays++;
+    }
+    return Math.round(base*activeDays/7*10)/10;
   }
   var total=0;
   for(var i=0;i<7;i++){
